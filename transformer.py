@@ -51,7 +51,13 @@ class SentenceEmbedding(nn.Module):
     def batch_tokenize(self, batch, start_token, end_token):
 
         def tokenize(sentence, start_token, end_token):
-            sentence_word_indicies = [self.language_to_index[token] for token in list(sentence)]
+            sentence_word_indicies = []
+            for token in list(sentence):
+                if token not in self.language_to_index:
+                    print(f"WARNING: Unknown token skipped: {repr(token)}")
+                    continue  # or use a <unk> token index
+                sentence_word_indicies.append(self.language_to_index[token])
+            
             if start_token:
                 sentence_word_indicies.insert(0, self.language_to_index[self.START_TOKEN])
             if end_token:
