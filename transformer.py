@@ -27,13 +27,13 @@ class PositionalEncoding(nn.Module):
         even_i = torch.arange(0, self.d_model, 2).float()
         denominator = torch.pow(10000, even_i/self.d_model)
         position = (torch.arange(self.max_sequence_length)
-                    .reshape(self.max_sequence_length, 1))
+                          .reshape(self.max_sequence_length, 1))
         even_PE = torch.sin(position / denominator)
-        odd_PE =  torch.cos(position / denominator)   
+        odd_PE = torch.cos(position / denominator)
         stacked = torch.stack([even_PE, odd_PE], dim=2)
         PE = torch.flatten(stacked, start_dim=1, end_dim=2)
         return PE
-    
+
 class SentenceEmbedding(nn.Module):
     "For a given sentence, create an embedding"
     def __init__(self, max_sequence_length, d_model, language_to_index, START_TOKEN, END_TOKEN, PADDING_TOKEN):
@@ -47,22 +47,22 @@ class SentenceEmbedding(nn.Module):
         self.START_TOKEN = START_TOKEN
         self.END_TOKEN = END_TOKEN
         self.PADDING_TOKEN = PADDING_TOKEN
-
+    
     def batch_tokenize(self, batch, start_token, end_token):
 
         def tokenize(sentence, start_token, end_token):
-            sentence_word_indices = [self.language_to_index[token] for token in list(sentence)]
+            sentence_word_indicies = [self.language_to_index[token] for token in list(sentence)]
             if start_token:
-                sentence_word_indices.insert(0, self.language_to_index[self.START_TOKEN])
+                sentence_word_indicies.insert(0, self.language_to_index[self.START_TOKEN])
             if end_token:
-                sentence_word_indices.append(self.language_to_index[self.END_TOKEN])
-            for _ in range(len(sentence_word_indices), self.max_sequence_length):
-                sentence_word_indices.append(self.language_to_index[self.PADDING_TOKEN])
-            return torch.tensor(sentence_word_indices)
-        
+                sentence_word_indicies.append(self.language_to_index[self.END_TOKEN])
+            for _ in range(len(sentence_word_indicies), self.max_sequence_length):
+                sentence_word_indicies.append(self.language_to_index[self.PADDING_TOKEN])
+            return torch.tensor(sentence_word_indicies)
+
         tokenized = []
         for sentence_num in range(len(batch)):
-            tokenized.append( tokenize(batch[sentence_num], start_token, end_token) )
+           tokenized.append( tokenize(batch[sentence_num], start_token, end_token) )
         tokenized = torch.stack(tokenized)
         return tokenized.to(get_device())
     
@@ -72,26 +72,28 @@ class SentenceEmbedding(nn.Module):
         pos = self.position_encoder().to(get_device())
         x = self.dropout(x + pos)
         return x
-    
+
+
 class MultiHeadAttention(nn.Module):
     def __init__(self, d_model, num_heads):
         super().__init__()
         self.d_model = d_model
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
-        self.qkv_layer = nn.Linear(d_model, 3 * d_model)
+        self.qkv_layer = nn.Linear(d_model , 3 * d_model)
         self.linear_layer = nn.Linear(d_model, d_model)
-
+    
     def forward(self, x, mask):
         batch_size, sequence_length, d_model = x.size()
         qkv = self.qkv_layer(x)
         qkv = qkv.reshape(batch_size, sequence_length, self.num_heads, 3 * self.head_dim)
         qkv = qkv.permute(0, 2, 1, 3)
-        q, k, v = qkv.chunk(3, dim=1)
+        q, k, v = qkv.chunk(3, dim=-1)
         values, attention = scaled_dot_product(q, k, v, mask)
-        values = values.permute(0, 2, 1, 3).reshape(batch_size, sequence_length, self.num_heads * self.heads_dim)
+        values = values.permute(0, 2, 1, 3).reshape(batch_size, sequence_length, self.num_heads * self.head_dim)
         out = self.linear_layer(values)
         return out
+
 
 class LayerNormalization(nn.Module):
     def __init__(self, parameters_shape, eps=1e-5):
@@ -99,7 +101,7 @@ class LayerNormalization(nn.Module):
         self.parameters_shape=parameters_shape
         self.eps=eps
         self.gamma = nn.Parameter(torch.ones(parameters_shape))
-        self.beta = nn.Parameter(torch.zeros(parameters_shape))
+        self.beta =  nn.Parameter(torch.zeros(parameters_shape))
 
     def forward(self, inputs):
         dims = [-(i + 1) for i in range(len(self.parameters_shape))]
@@ -109,10 +111,11 @@ class LayerNormalization(nn.Module):
         y = (inputs - mean) / std
         out = self.gamma * y + self.beta
         return out
-    
-class PositionWiseFeedForward(nn.Module):
+
+  
+class PositionwiseFeedForward(nn.Module):
     def __init__(self, d_model, hidden, drop_prob=0.1):
-        super(PositionWiseFeedForward, self).__init__()
+        super(PositionwiseFeedForward, self).__init__()
         self.linear1 = nn.Linear(d_model, hidden)
         self.linear2 = nn.Linear(hidden, d_model)
         self.relu = nn.ReLU()
@@ -124,16 +127,17 @@ class PositionWiseFeedForward(nn.Module):
         x = self.dropout(x)
         x = self.linear2(x)
         return x
-    
+
+
 class EncoderLayer(nn.Module):
     def __init__(self, d_model, ffn_hidden, num_heads, drop_prob):
         super(EncoderLayer, self).__init__()
         self.attention = MultiHeadAttention(d_model=d_model, num_heads=num_heads)
         self.norm1 = LayerNormalization(parameters_shape=[d_model])
         self.dropout1 = nn.Dropout(p=drop_prob)
-        self.ffn = PositionWiseFeedForward(d_model=d_model, hidden=ffn_hidden, drop_prob=drop_prob)
+        self.ffn = PositionwiseFeedForward(d_model=d_model, hidden=ffn_hidden, drop_prob=drop_prob)
         self.norm2 = LayerNormalization(parameters_shape=[d_model])
-        self.dropout2= nn.Dropout(p=drop_prob)
+        self.dropout2 = nn.Dropout(p=drop_prob)
 
     def forward(self, x, self_attention_mask):
         residual_x = x.clone()
@@ -148,57 +152,59 @@ class EncoderLayer(nn.Module):
     
 class SequentialEncoder(nn.Sequential):
     def forward(self, *inputs):
-        x, self_attention_mask = inputs
-        for module in self.__modules.values():
+        x, self_attention_mask  = inputs
+        for module in self._modules.values():
             x = module(x, self_attention_mask)
         return x
 
 class Encoder(nn.Module):
-    def __init__(self,
-                 d_model,
-                 ffn_hidden,
-                 num_heads,
-                 drop_prob,
+    def __init__(self, 
+                 d_model, 
+                 ffn_hidden, 
+                 num_heads, 
+                 drop_prob, 
                  num_layers,
                  max_sequence_length,
                  language_to_index,
                  START_TOKEN,
-                 END_TOKEN,
+                 END_TOKEN, 
                  PADDING_TOKEN):
         super().__init__()
         self.sentence_embedding = SentenceEmbedding(max_sequence_length, d_model, language_to_index, START_TOKEN, END_TOKEN, PADDING_TOKEN)
         self.layers = SequentialEncoder(*[EncoderLayer(d_model, ffn_hidden, num_heads, drop_prob)
-                                          for _ in range(num_layers)])
-        
+                                      for _ in range(num_layers)])
+
     def forward(self, x, self_attention_mask, start_token, end_token):
         x = self.sentence_embedding(x, start_token, end_token)
         x = self.layers(x, self_attention_mask)
         return x
-    
+
+
 class MultiHeadCrossAttention(nn.Module):
     def __init__(self, d_model, num_heads):
         super().__init__()
         self.d_model = d_model
         self.num_heads = num_heads
         self.head_dim = d_model // num_heads
-        self.kv_layer = nn.Linear(d_model, 2 * d_model)
-        self.q_layer = nn.Linear(d_model, d_model)
+        self.kv_layer = nn.Linear(d_model , 2 * d_model)
+        self.q_layer = nn.Linear(d_model , d_model)
         self.linear_layer = nn.Linear(d_model, d_model)
-
+    
     def forward(self, x, y, mask):
-        batch_size, sequence_length, d_model = x.size() #This is the same for both languages...so we can technically combine with normal attention
+        batch_size, sequence_length, d_model = x.size() # in practice, this is the same for both languages...so we can technically combine with normal attention
         kv = self.kv_layer(x)
         q = self.q_layer(y)
         kv = kv.reshape(batch_size, sequence_length, self.num_heads, 2 * self.head_dim)
         q = q.reshape(batch_size, sequence_length, self.num_heads, self.head_dim)
         kv = kv.permute(0, 2, 1, 3)
         q = q.permute(0, 2, 1, 3)
-        k, v = kv.chunk(2, dim=1)
-        values, attention = scaled_dot_product(q, k, v, mask)
+        k, v = kv.chunk(2, dim=-1)
+        values, attention = scaled_dot_product(q, k, v, mask) # We don't need the mask for cross attention, removing in outer function!
         values = values.permute(0, 2, 1, 3).reshape(batch_size, sequence_length, d_model)
         out = self.linear_layer(values)
         return out
-    
+
+
 class DecoderLayer(nn.Module):
     def __init__(self, d_model, ffn_hidden, num_heads, drop_prob):
         super(DecoderLayer, self).__init__()
@@ -207,10 +213,10 @@ class DecoderLayer(nn.Module):
         self.dropout1 = nn.Dropout(p=drop_prob)
 
         self.encoder_decoder_attention = MultiHeadCrossAttention(d_model=d_model, num_heads=num_heads)
-        self.norm_layer2 = LayerNormalization(parameters_shape=[d_model])
+        self.layer_norm2 = LayerNormalization(parameters_shape=[d_model])
         self.dropout2 = nn.Dropout(p=drop_prob)
 
-        self.ffn = PositionWiseFeedForward(d_model=d_model, hidden=ffn_hidden, drop_prob=drop_prob)
+        self.ffn = PositionwiseFeedForward(d_model=d_model, hidden=ffn_hidden, drop_prob=drop_prob)
         self.layer_norm3 = LayerNormalization(parameters_shape=[d_model])
         self.dropout3 = nn.Dropout(p=drop_prob)
 
@@ -230,25 +236,26 @@ class DecoderLayer(nn.Module):
         y = self.dropout3(y)
         y = self.layer_norm3(y + _y)
         return y
-    
+
+
 class SequentialDecoder(nn.Sequential):
-    def forward(self, *input):
+    def forward(self, *inputs):
         x, y, self_attention_mask, cross_attention_mask = inputs
         for module in self._modules.values():
             y = module(x, y, self_attention_mask, cross_attention_mask)
         return y
-    
+
 class Decoder(nn.Module):
-    def __init__(self,
-                 d_model,
-                 ffn_hidden,
-                 num_heads,
-                 drop_prob,
+    def __init__(self, 
+                 d_model, 
+                 ffn_hidden, 
+                 num_heads, 
+                 drop_prob, 
                  num_layers,
                  max_sequence_length,
                  language_to_index,
                  START_TOKEN,
-                 END_TOKEN,
+                 END_TOKEN, 
                  PADDING_TOKEN):
         super().__init__()
         self.sentence_embedding = SentenceEmbedding(max_sequence_length, d_model, language_to_index, START_TOKEN, END_TOKEN, PADDING_TOKEN)
@@ -258,7 +265,8 @@ class Decoder(nn.Module):
         y = self.sentence_embedding(y, start_token, end_token)
         y = self.layers(x, y, self_attention_mask, cross_attention_mask)
         return y
-    
+
+
 class Transformer(nn.Module):
     def __init__(self, 
                 d_model, 
